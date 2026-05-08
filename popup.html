@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Persistent Pins</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/options.css" />
+    <style>
+      body {
+        width: 400px;
+        height: 500px;
+      }
+    </style>
+  </head>
+  <body class="no-transitions">
+    <div class="app-wrapper">
+      <div class="glass-container">
+        <header class="hero">
+          <div class="icon-wrapper">
+            <img src="icon.png" alt="Icon" width="32" height="32" />
+          </div>
+          <div class="header-text">
+            <h1>Persistent Pins</h1>
+          </div>
+        </header>
+
+        <main class="list-section">
+          <section class="card toggle-section">
+            <h2>Auto-Restore</h2>
+            <label class="switch">
+              <input type="checkbox" id="auto-restore-toggle" />
+              <span class="slider round"></span>
+            </label>
+          </section>
+
+          <div class="section-header">
+            <h2>Pinned URLs</h2>
+          </div>
+
+          <form id="add-url-form" class="input-group">
+            <input
+              type="text"
+              id="new-url-input"
+              placeholder="e.g. google.com"
+              required
+            />
+            <button type="submit" class="btn-primary">Add</button>
+          </form>
+
+          <div class="list-container">
+            <ul id="url-list" class="styled-list">
+              <!-- List items populated by JS -->
+            </ul>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script type="module" src="/src/options.js"></script>
+  </body>
+</html>
