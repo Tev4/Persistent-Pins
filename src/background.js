@@ -1,31 +1,47 @@
 let autoRestore = true;
 let pinnedUrls = [];
-let checkTimeout = null;
+let isInitialized = false;
 
 // Initialize state
-chrome.storage.local.get(['autoRestore', 'pinnedUrls'], (result) => {
+const initPromise = chrome.storage.local.get(['autoRestore', 'pinnedUrls']).then((result) => {
   autoRestore = result.autoRestore !== false; // default true
   pinnedUrls = result.pinnedUrls || [];
+  isInitialized = true;
 });
 
+async function ensureInitialized() {
+  if (!isInitialized) await initPromise;
+}
+
 // Listen for settings changes
-chrome.storage.onChanged.addListener((changes) => {
+chrome.storage.onChanged.addListener(async (changes) => {
+  await ensureInitialized();
+  let triggerCheck = false;
+
   if (changes.autoRestore) {
     autoRestore = changes.autoRestore.newValue;
+    // If auto-restore was just turned on, trigger a check instantly
+    if (autoRestore) triggerCheck = true;
   }
   if (changes.pinnedUrls) {
     pinnedUrls = changes.pinnedUrls.newValue || [];
+    triggerCheck = true;
+  }
+
+  if (triggerCheck) {
     checkAndRestore();
   }
 });
 
 // Listen for tab closures
-chrome.tabs.onRemoved.addListener(() => {
+chrome.tabs.onRemoved.addListener(async () => {
+  await ensureInitialized();
   if (autoRestore) checkAndRestore();
 });
 
 // Listen for tab URL updates
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+  await ensureInitialized();
   // Trigger check if URL becomes available or loading completes
   if (autoRestore && (changeInfo.url || changeInfo.status === 'complete')) {
     checkAndRestore();
@@ -33,22 +49,25 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 });
 
 // Listen for tab movements to sync Browser -> List
-chrome.tabs.onMoved.addListener(() => {
+chrome.tabs.onMoved.addListener(async () => {
+  await ensureInitialized();
   syncTabsToOptions();
 });
 
 // Check on startup - Always restore on launch
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup.addListener(async () => {
+  await ensureInitialized();
   checkAndRestore(true);
 });
 
 // Check when extension is installed or updated - Always restore
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
   chrome.contextMenus.create({
     id: "openSettings",
     title: "Open Settings",
     contexts: ["action"]
   });
+  await ensureInitialized();
   checkAndRestore(true);
 });
 
@@ -61,12 +80,13 @@ chrome.contextMenus.onClicked.addListener((info) => {
 
 async function syncTabsToOptions() {
   try {
+    await ensureInitialized();
     const tabs = await chrome.tabs.query({ pinned: true });
-    const { pinnedUrls = [] } = await chrome.storage.local.get('pinnedUrls');
-    if (pinnedUrls.length === 0) return;
+    const { pinnedUrls: storedUrls = [] } = await chrome.storage.local.get('pinnedUrls');
+    if (storedUrls.length === 0) return;
 
     // Build current order based on tab indices
-    const currentOrder = pinnedUrls
+    const currentOrder = storedUrls
       .map(url => {
         const searchStr = url.toLowerCase().replace(/\/$/, "");
         const tab = tabs.find(t => {
@@ -75,8 +95,6 @@ async function syncTabsToOptions() {
         });
         return { url, index: tab ? tab.index : -1 };
       })
-      // Filter out missing ones or handle them? 
-      // We should only reorder the ones that are currently open.
       .sort((a, b) => {
         if (a.index === -1) return 1;
         if (b.index === -1) return -1;
@@ -84,9 +102,7 @@ async function syncTabsToOptions() {
       })
       .map(item => item.url);
 
-    if (JSON.stringify(currentOrder) !== JSON.stringify(pinnedUrls)) {
-      // Update storage. Note: This will trigger checkAndRestore via onChanged,
-      // but checkAndRestore will see they are already in the right place.
+    if (JSON.stringify(currentOrder) !== JSON.stringify(storedUrls)) {
       await chrome.storage.local.set({ pinnedUrls: currentOrder });
     }
   } catch (e) {
@@ -95,6 +111,7 @@ async function syncTabsToOptions() {
 }
 
 async function checkAndRestore(ignoreToggle = false) {
+  await ensureInitialized();
   if (pinnedUrls.length === 0) return;
   if (!autoRestore && !ignoreToggle) return;
 
@@ -175,3 +192,4 @@ async function checkAndRestore(ignoreToggle = false) {
     console.error('Check failed:', err);
   }
 }
+
