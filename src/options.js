@@ -108,11 +108,10 @@ document.addEventListener('DOMContentLoaded', () => {
       renderList(currentUrls);
       
       // Close associated pinned tabs in the browser
-      const searchStr = urlToDelete.toLowerCase().replace(/\/$/, "");
       chrome.tabs.query({ pinned: true }, (tabs) => {
         tabs.forEach(tab => {
           const tabUrl = (tab.url || tab.pendingUrl || "").toLowerCase().replace(/\/$/, "");
-          if (tabUrl.includes(searchStr)) {
+          if (areUrlsMatching(urlToDelete, tabUrl)) {
             chrome.tabs.remove(tab.id).catch(() => {}); // Ignore errors if tab already closed
           }
         });
@@ -216,3 +215,46 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+function areUrlsMatching(storedUrl, tabUrl) {
+  const cleanStored = storedUrl.toLowerCase().replace(/\/$/, "");
+  const cleanTab = tabUrl.toLowerCase().replace(/\/$/, "");
+
+  // Check if a URL is a PoE search URL (PoE 1 or PoE 2)
+  const isPoeSearch = (urlStr) => {
+    try {
+      const url = new URL(urlStr);
+      const hostMatches = url.hostname === 'pathofexile.com' || url.hostname.endsWith('.pathofexile.com');
+      const pathMatches = /\/trade2?\/search(\/|$)/.test(url.pathname);
+      return hostMatches && pathMatches;
+    } catch (e) {
+      return urlStr.includes('pathofexile.com') && (/\/trade2?\/search(\/|$)/.test(urlStr) || urlStr.includes('/search'));
+    }
+  };
+
+  if (isPoeSearch(cleanStored) && isPoeSearch(cleanTab)) {
+    // If both are PoE search URLs, they match if they share the same base up to '/search'
+    const getPoeSearchBase = (urlStr) => {
+      try {
+        const url = new URL(urlStr);
+        const searchIdx = url.pathname.indexOf('/search');
+        if (searchIdx !== -1) {
+          const cleanHost = url.hostname.replace(/^www\./i, '');
+          const basePath = url.pathname.substring(0, searchIdx + '/search'.length);
+          return `${cleanHost}${basePath}`;
+        }
+      } catch (e) {
+        // ignore
+      }
+      const idx = urlStr.indexOf('/search');
+      if (idx !== -1) {
+        return urlStr.substring(0, idx + '/search'.length).replace(/^https?:\/\/(www\.)?/, '');
+      }
+      return urlStr;
+    };
+    return getPoeSearchBase(cleanStored) === getPoeSearchBase(cleanTab);
+  }
+
+  // Fallback to original matching logic
+  return cleanTab.includes(cleanStored);
+}
