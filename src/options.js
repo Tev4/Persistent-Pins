@@ -233,26 +233,36 @@ function areUrlsMatching(storedUrl, tabUrl) {
   };
 
   if (isPoeSearch(cleanStored) && isPoeSearch(cleanTab)) {
-    // If both are PoE search URLs, they match if they share the same base up to '/search'
-    const getPoeSearchBase = (urlStr) => {
+    const getPoeDetails = (urlStr) => {
       try {
         const url = new URL(urlStr);
-        const searchIdx = url.pathname.indexOf('/search');
+        const parts = url.pathname.split('/').filter(Boolean);
+        const searchIdx = parts.indexOf('search') !== -1 ? parts.indexOf('search') : parts.findIndex(p => p.startsWith('search'));
         if (searchIdx !== -1) {
-          const cleanHost = url.hostname.replace(/^www\./i, '');
-          const basePath = url.pathname.substring(0, searchIdx + '/search'.length);
-          return `${cleanHost}${basePath}`;
+          const league = parts[searchIdx + 1] || null;
+          const searchId = parts[searchIdx + 2] || null;
+          return { league, searchId };
         }
       } catch (e) {
         // ignore
       }
-      const idx = urlStr.indexOf('/search');
-      if (idx !== -1) {
-        return urlStr.substring(0, idx + '/search'.length).replace(/^https?:\/\/(www\.)?/, '');
+      // Regex fallback
+      const match = urlStr.match(/\/trade2?\/search\/([^/?#]+)(?:\/([^/?#]+))?/);
+      if (match) {
+        return { league: match[1], searchId: match[2] || null };
       }
-      return urlStr;
+      return { league: null, searchId: null };
     };
-    return getPoeSearchBase(cleanStored) === getPoeSearchBase(cleanTab);
+
+    const storedDetails = getPoeDetails(cleanStored);
+    const tabDetails = getPoeDetails(cleanTab);
+
+    // If both have search IDs, they must match exactly
+    if (storedDetails.searchId && tabDetails.searchId) {
+      return storedDetails.searchId === tabDetails.searchId;
+    }
+    // If one or both are missing a search ID (e.g. main search page), fallback to comparing league
+    return storedDetails.league === tabDetails.league;
   }
 
   // Fallback to original matching logic
